@@ -248,13 +248,22 @@ export async function saveWeighIn(
 
 /** The current check-in row for a day, or null. */
 export async function currentWeighIn(q: Queryable, userId: string, date: string): Promise<WeighIn | null> {
+  return weighInWhere(q, "user_id = $1 and date = $2::date and superseded_at is null", [userId, date]);
+}
+
+/** A weigh-in row by id, current or superseded. */
+export async function weighInById(q: Queryable, userId: string, id: string): Promise<WeighIn | null> {
+  return weighInWhere(q, "user_id = $1 and id = $2::uuid", [userId, id]);
+}
+
+async function weighInWhere(q: Queryable, where: string, params: unknown[]): Promise<WeighIn | null> {
   const rows = await q.query<{
     id: string; date: string; weight_kg: number | null; protocol_ok: boolean; bed_at: string | null; wake_at: string | null;
     sleep_minutes: number | null; nap_minutes: number | null; recorded_at: string;
   }>(
     `select id, date, weight_kg, protocol_ok, bed_at, wake_at, sleep_minutes, nap_minutes, recorded_at
-     from weigh_ins where user_id = $1 and date = $2::date and superseded_at is null`,
-    [userId, date],
+     from weigh_ins where ${where}`,
+    params,
   );
   const r = rows[0];
   if (!r) return null;
@@ -323,6 +332,12 @@ export async function currentMeasurement(q: Queryable, userId: string, date: str
     [userId, date, kind],
   );
   return rows[0] ? { id: rows[0].id, valueCm: rows[0].value_cm } : null;
+}
+
+/** A measurement's value by row id, current or superseded. */
+export async function measurementById(q: Queryable, userId: string, id: string): Promise<number | null> {
+  const rows = await q.query<{ value_cm: number }>(`select value_cm from measurements where user_id = $1 and id = $2::uuid`, [userId, id]);
+  return rows[0]?.value_cm ?? null;
 }
 
 export interface SessionRow {

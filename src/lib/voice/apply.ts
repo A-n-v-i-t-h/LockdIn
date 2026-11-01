@@ -14,12 +14,14 @@ import {
   currentWeighIn,
   getCurrentRun,
   logSet,
+  measurementById,
   removeSet,
   restoreWeighIn,
   saveMeasurement,
   saveWeighIn,
   sessionSets,
   startSession,
+  weighInById,
 } from "@/lib/fitness/repo";
 import { fmtDuration, localDate, logicalDate } from "@/lib/time";
 import { parseVoice, type VoiceItem } from "./parse";
@@ -302,6 +304,10 @@ export async function listVoiceEntries(q: Queryable, userId: string, limit = 30)
  * Undo an entry: each write it made is reverted if nothing has replaced it since
  * (an edit made by hand afterwards wins). The entry stays, marked undone.
  */
+const sameCheckin = (a: WeighIn, b: WeighIn) =>
+  a.weight === b.weight && a.protocolOk === b.protocolOk && a.bedAt === b.bedAt && a.wakeAt === b.wakeAt &&
+  (a.sleepMinutes ?? null) === (b.sleepMinutes ?? null) && (a.napMinutes ?? null) === (b.napMinutes ?? null);
+
 export async function undoVoiceEntry(db: Db, userId: string, id: string, at: Date): Promise<string | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return "That entry wasn't found.";
   const stamp = at.toISOString();
@@ -319,12 +325,14 @@ export async function undoVoiceEntry(db: Db, userId: string, id: string, at: Dat
           else kept++;
         }
       } else if (item.kind === "checkin") {
-        const current = await currentWeighIn(q, userId, item.date);
-        if (current?.id === item.rowId) await restoreWeighIn(q, userId, item.date, item.previous, stamp);
+        // Compared by value, not row id: undoing a later entry writes a new row with
+        // the values this entry left, and that must still count as this entry's.
+        const [current, wrote] = await Promise.all([currentWeighIn(q, userId, item.date), weighInById(q, userId, item.rowId)]);
+        if (current && wrote && sameCheckin(current, wrote)) await restoreWeighIn(q, userId, item.date, item.previous, stamp);
         else kept++;
       } else {
-        const current = await currentMeasurement(q, userId, item.date, "waist");
-        if (current?.id === item.rowId) await saveMeasurement(q, userId, { date: item.date, kind: "waist", valueCm: item.previousCm }, stamp);
+        const [current, wrote] = await Promise.all([currentMeasurement(q, userId, item.date, "waist"), item.rowId ? measurementById(q, userId, item.rowId) : null]);
+        if (current && wrote !== null && current.valueCm === wrote) await saveMeasurement(q, userId, { date: item.date, kind: "waist", valueCm: item.previousCm }, stamp);
         else kept++;
       }
     }
@@ -333,5 +341,5 @@ export async function undoVoiceEntry(db: Db, userId: string, id: string, at: Dat
   });
   if (outcome.error) return outcome.error;
   await refreshCoach(db, userId, "edit", at);
-  return outcome.kept ? `Undone, except ${outcome.kept} change${outcome.kept === 1 ? "" : "s"} you'd already edited by hand.` : null;
+  return outcome.kept ? `Undone, except ${outcome.kept} change${outcome.kept === 1 ? "" : "s"} made since (by hand or a later entry).` : null;
 }

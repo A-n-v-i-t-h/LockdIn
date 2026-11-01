@@ -110,6 +110,30 @@ describe("voice logging", () => {
     expect((await sessionSets(db, user.id, session!.id)).filter((s) => s.exercise === "pullup").map((s) => s.setIndex)).toEqual([3]);
   });
 
+  it("undoes several entries on one day, newest first, back to nothing", async () => {
+    const day = "2026-10-22";
+    const say = (text: string, hhmm: string) => logVoice(db, user.id, { text, source: "app", at: at(day, hhmm) });
+    const a = await say("Weight 61.8. Slept 5 hours, napped 40 minutes. Waist 75.5", "08:00");
+    const b = await say("Weight 61.9. Slept from 1 to 6:30. Waist 75", "08:05");
+    const c = await say("napped for an hour", "17:00");
+    // Out of order: the later nap is still there, so the 08:05 entry leaves the check-in alone (its waist is still its own).
+    expect(await undoVoiceEntry(db, user.id, b.entry.id, at(day, "18:00"))).toMatch(/except 1 change made since/);
+    expect(await undoVoiceEntry(db, user.id, c.entry.id, at(day, "18:01"))).toBeNull();
+    expect((await loadWeighIns(db, user.id)).find((x) => x.date === day)).toMatchObject({ weight: 61.9, napMinutes: 40 });
+    expect(await undoVoiceEntry(db, user.id, a.entry.id, at(day, "18:02"))).toMatch(/except 1 change/);
+
+    // Newest first, as he would tap them, on a clean day.
+    const day2 = "2026-10-23";
+    const say2 = (text: string, hhmm: string) => logVoice(db, user.id, { text, source: "app", at: at(day2, hhmm) });
+    const d = await say2("Weight 61.8. Slept 5 hours, napped 40 minutes", "19:00");
+    const e = await say2("Weight 61.9. Slept from 1 to 6:30", "19:05");
+    const f = await say2("napped for an hour", "19:10");
+    for (const [x, hhmm] of [[f, "19:20"], [e, "19:21"], [d, "19:22"]] as const) {
+      expect(await undoVoiceEntry(db, user.id, x.entry.id, at(day2, hhmm))).toBeNull();
+    }
+    expect((await loadWeighIns(db, user.id)).find((x) => x.date === day2)).toBeUndefined();
+  });
+
   it("replays every stored run with zero drift", async () => {
     await runCoach(db, user.id, { trigger: "cron", at: at("2026-10-21", "07:10") });
     const replay = await replayHistory(db, user.id);
