@@ -14,6 +14,7 @@ import { Plates } from "@/components/Plates";
 import { TaskRow } from "@/components/TaskRow";
 import { WorkOrder } from "@/components/WorkOrder";
 import { AiNote } from "@/components/AiNote";
+import { VoiceBox } from "@/components/VoiceBox";
 
 export const dynamic = "force-dynamic";
 
@@ -216,12 +217,14 @@ export default async function Home() {
     </>
   );
 
+  // Talking is the quickest way in, so the box leads at every time of day.
+  const voice = <VoiceBox compact />;
   const order =
     part === "morning"
-      ? [checkin, hero, lamps, banner, grid, note, regain, taskList]
+      ? [voice, checkin, hero, lamps, banner, grid, note, regain, taskList]
       : part === "night"
-        ? [tonightBlock, note, grid, hero, checkin, regain, taskList]
-        : [hero, lamps, banner, tonightBlock, note, grid, checkin, regain, taskList];
+        ? [voice, tonightBlock, note, grid, hero, checkin, regain, taskList]
+        : [voice, hero, lamps, banner, tonightBlock, note, grid, checkin, regain, taskList];
 
   return (
     <main id="main" className="scr">

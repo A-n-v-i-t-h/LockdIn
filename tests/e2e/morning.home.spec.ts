@@ -14,8 +14,9 @@ test.describe("morning, Thursday 29 October (week 8)", () => {
     await expect(page.getByText(/-day streak/)).toBeVisible();
 
     const order = await page.locator("main > .stack").evaluateAll((els) => els.map((e) => e.textContent?.slice(0, 40) ?? ""));
-    expect(order[0]).toContain("Morning check-in");
-    expect(order[1]).toContain("Station 04");
+    expect(order[0]).toContain("Say it");
+    expect(order[1]).toContain("Morning check-in");
+    expect(order[2]).toContain("Station 04");
 
     const hero = page.getByLabel("Today's session");
     await expect(hero).toContainText("Push B");

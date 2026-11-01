@@ -102,7 +102,8 @@ export default async function HistoryPage() {
               </thead>
               <tbody>
                 {weighIns.map((w) => {
-                  const sl = sleepMinutes(w.bedAt, w.wakeAt);
+                  const sl = sleepMinutes(w.bedAt, w.wakeAt) ?? w.sleepMinutes ?? null;
+                  const nap = w.napMinutes ?? 0;
                   return (
                     <tr key={w.id}>
                       <td>
@@ -111,7 +112,10 @@ export default async function HistoryPage() {
                         </Link>
                       </td>
                       <td className="n">{w.weight === null ? "—" : w.weight.toFixed(2)}</td>
-                      <td className="n">{sl === null ? "—" : fmtDuration(sl)}</td>
+                      <td className="n">
+                        {sl === null ? "—" : fmtDuration(sl)}
+                        {nap > 0 ? ` + ${fmtDuration(nap)} nap` : ""}
+                      </td>
                       <td className="sm t3">{w.protocolOk ? (isRampIn(w.date) ? "ramp-in" : "") : "off-protocol"}</td>
                     </tr>
                   );

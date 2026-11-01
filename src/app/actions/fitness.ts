@@ -12,6 +12,7 @@ import { EXERCISES, schemeForTrack } from "@/lib/fitness/program";
 import {
   addDayChange,
   addOverride,
+  currentWeighIn,
   finishSession,
   getSession,
   getSessionById,
@@ -92,17 +93,29 @@ export async function saveCheckinAction(_: CheckinState | undefined, form: FormD
   const bed = str(form, "bed");
   const wake = str(form, "wake");
   if ((bed && !TIME.test(bed)) || (wake && !TIME.test(wake))) return { error: "Enter sleep times as HH:MM." };
-  if (weight === null && !(bed && wake) && waist === null) return { error: "Enter your weight, your sleep, or both." };
+  const nap = num(form, "nap");
+  if (nap !== null && (Number.isNaN(nap) || nap < 0 || nap > 600)) return { error: "Naps should be between 0 and 600 minutes." };
+  if (weight === null && !(bed && wake) && waist === null && !nap) return { error: "Enter your weight, your sleep, or both." };
 
   const sleep = bed && wake ? sleepInstants(date, bed, wake) : { bedAt: null, wakeAt: null };
   const protocolOk = form.get("protocol") === "on";
   const db = await getDb();
   const stamp = at.toISOString();
   await db.tx(async (q) => {
+    // Times replace a length said by voice; without times, the length stays.
+    const existing = await currentWeighIn(q, user.id, date);
     await saveWeighIn(
       q,
       user.id,
-      { date, weight: weight === null ? null : Math.round(weight * 100) / 100, protocolOk, bedAt: sleep.bedAt, wakeAt: sleep.wakeAt },
+      {
+        date,
+        weight: weight === null ? null : Math.round(weight * 100) / 100,
+        protocolOk,
+        bedAt: sleep.bedAt,
+        wakeAt: sleep.wakeAt,
+        sleepMinutes: sleep.bedAt ? null : (existing?.sleepMinutes ?? null),
+        napMinutes: nap ? Math.round(nap) : null,
+      },
       stamp,
     );
     if (waist !== null) await saveMeasurement(q, user.id, { date, kind: "waist", valueCm: Math.round(waist * 2) / 2 }, stamp);

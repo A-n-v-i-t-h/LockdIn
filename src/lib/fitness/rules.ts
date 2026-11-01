@@ -20,6 +20,8 @@ export interface RuleSet {
   readiness: {
     minSleepMinutes: number;
     minKcalFraction: number;
+    /** v2: naps logged on the day count toward the sleep threshold. */
+    countNaps: boolean;
   };
   nutrition: {
     carbStepG: number;
@@ -63,6 +65,7 @@ export const RULES_V1: RuleSet = {
     // Placeholders until about six weeks of his own data exist.
     minSleepMinutes: 7 * 60,
     minKcalFraction: 0.9,
+    countNaps: false,
   },
   nutrition: {
     carbStepG: 25,
@@ -88,8 +91,15 @@ export const RULES_V1: RuleSet = {
   speedBench: { lookbackDays: 28 },
 };
 
-export const RULE_SETS: Record<string, RuleSet> = { v1: RULES_V1 };
-export const CURRENT_RULES = RULES_V1;
+/** v2 (2026-11-01, his call): naps on the day count toward the sleep threshold. */
+export const RULES_V2: RuleSet = {
+  ...RULES_V1,
+  version: "v2",
+  readiness: { ...RULES_V1.readiness, countNaps: true },
+};
+
+export const RULE_SETS: Record<string, RuleSet> = { v1: RULES_V1, v2: RULES_V2 };
+export const CURRENT_RULES = RULES_V2;
 
 /** Short names for the rules a change can cite. */
 export const RULE_TEXT: Record<string, string> = {
@@ -103,7 +113,7 @@ export const RULE_TEXT: Record<string, string> = {
   B2: "Accessories start from the first logged working session",
   B3: "Deadlift enters in week 5 at 60% of the 8-rep RDL",
   S1: "Speed bench: 60% of the current estimated bench max",
-  R1: "Readiness gate: 7 h sleep and 90% of yesterday's calories allow a best-set attempt",
+  R1: "Readiness gate: 7 h sleep (night plus that day's naps, from v2) and 90% of yesterday's calories allow a best-set attempt",
   R2: "No best-set attempt within 14 days of a deload",
   R3: "No best-set attempts during ramp-in or the baseline week",
   N1: "Weight average flat for 2+ weeks → +25 g carbs (+100 kcal)",

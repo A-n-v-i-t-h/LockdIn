@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -10,7 +11,10 @@ import { logoutAction, logoutEverywhereAction, renameAction } from "@/app/action
 import { saveScheduleAction } from "@/app/actions/fitness";
 import { Header } from "@/components/Header";
 import { Icon } from "@/components/Icon";
-import { GymForm, PasswordForm } from "./SettingsForms";
+import { revokeTokenAction } from "@/app/actions/voice";
+import { listTokens } from "@/lib/voice/tokens";
+import { fmtShort, localDate } from "@/lib/time";
+import { GymForm, PasswordForm, TokenForm } from "./SettingsForms";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -19,8 +23,10 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const settings = await loadSettings(await getDb(), user.id);
+  const db = await getDb();
+  const [settings, tokens, h] = await Promise.all([loadSettings(db, user.id), listTokens(db, user.id), headers()]);
   const confirmed = gymIsConfirmed(settings.gym);
+  const endpoint = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? "lockinai.vercel.app"}/api/voice`;
 
   return (
     <main id="main" className="scr">
@@ -70,6 +76,52 @@ export default async function SettingsPage() {
           Save schedule
         </button>
       </form>
+
+      <div className="sec" id="voice">
+        Siri Shortcut <span>{tokens.length ? `${tokens.length} active` : "not set up"}</span>
+      </div>
+      <section className="card">
+        <p className="sm t2">Say “Hey Siri, log it”, talk, and it lands here without opening the app. Built once in the iPhone&apos;s Shortcuts app:</p>
+        <ol className="sm" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6 }}>
+          <li>Make a token below and copy it.</li>
+          <li>
+            Shortcuts → <b>+</b> → name it <b>Log it</b> (the name is what you say to Siri).
+          </li>
+          <li>
+            Add <b>Dictate Text</b>. Language English (India), stop listening <b>After Pause</b>.
+          </li>
+          <li>
+            Add <b>Get Contents of URL</b>: <code>{endpoint}</code>, method <b>POST</b>, header <b>Authorization</b> = <code>Bearer</code> + space + token,
+            request body <b>JSON</b> with one text field <b>text</b> = Dictated Text.
+          </li>
+          <li>
+            Add <b>Get Dictionary Value</b> for key <b>say</b>, then <b>Speak Text</b> (or Show Result) with it.
+          </li>
+        </ol>
+        <p className="sm t3">The token opens only the voice log, nothing else. Revoke it here if the phone is lost.</p>
+      </section>
+      <TokenForm endpoint={endpoint} />
+      {tokens.length ? (
+        <section className="card flush" aria-label="Active tokens">
+          {tokens.map((t) => (
+            <div key={t.id} className="it">
+              <div className="tt">
+                {t.label}
+                <div className="sm t3">
+                  made {fmtShort(localDate(new Date(t.createdAt)))}
+                  {t.lastUsedAt ? ` · last used ${fmtShort(localDate(new Date(t.lastUsedAt)))}` : " · not used yet"}
+                </div>
+              </div>
+              <form action={revokeTokenAction}>
+                <input type="hidden" name="id" value={t.id} />
+                <button type="submit" className="btn ghost small">
+                  Revoke
+                </button>
+              </form>
+            </div>
+          ))}
+        </section>
+      ) : null}
 
       <div className="sec">Account</div>
       <PasswordForm />

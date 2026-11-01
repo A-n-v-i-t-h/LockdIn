@@ -13,6 +13,8 @@ const MESSAGES: Record<string, string> = {
   override: "Override saved and logged.",
   coach: "The coach ran.",
   replay: "Replay test finished.",
+  voiceundone: "Undone. What it logged is back to how it was.",
+  token: "Token revoked. Shortcuts using it stop working.",
 };
 
 /** Shows a one-line confirmation after a redirect with ?saved=<key>. */

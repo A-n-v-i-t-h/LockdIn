@@ -385,9 +385,46 @@ create table if not exists ai_proposals (
 create index if not exists ai_proposals_user on ai_proposals (user_id, status, recorded_at desc);
 `;
 
+// Voice logging, added 2026-11-01. Sleep can be a length without times, and naps count.
+// Every entry is kept word for word; what plain code read is applied at once (items),
+// the rest waits for the nightly routine (leftover). Tokens let the iOS Shortcut post.
+const voice = `
+alter table weigh_ins add column if not exists sleep_minutes integer check (sleep_minutes between 0 and 1440);
+alter table weigh_ins add column if not exists nap_minutes integer check (nap_minutes between 0 and 1440);
+
+create table if not exists voice_entries (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references app_users(id) on delete cascade,
+  date          date not null,
+  said_at       timestamptz not null default now(),
+  source        text not null check (source in ('app','shortcut')),
+  text          text not null check (length(text) between 1 and 4000),
+  items         jsonb not null default '[]',
+  leftover      text not null default '',
+  status        text not null check (status in ('done','pending','processed','undone')),
+  processed_at  timestamptz,
+  result        jsonb,
+  undone_at     timestamptz
+);
+create index if not exists voice_entries_user on voice_entries (user_id, said_at desc);
+create index if not exists voice_entries_pending on voice_entries (user_id, status) where status = 'pending';
+
+create table if not exists api_tokens (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references app_users(id) on delete cascade,
+  label         text not null default '',
+  token_hash    text not null,
+  created_at    timestamptz not null default now(),
+  last_used_at  timestamptz,
+  revoked_at    timestamptz
+);
+create unique index if not exists api_tokens_hash on api_tokens (token_hash);
+`;
+
 export const MIGRATIONS: Migration[] = [
   { version: "0001_init", sql: init },
   { version: "0002_forearms_front_waist", sql: forearmsFrontWaist },
   { version: "0003_day_changes", sql: dayChanges },
   { version: "0004_ai_coach", sql: aiCoach },
+  { version: "0005_voice", sql: voice },
 ];

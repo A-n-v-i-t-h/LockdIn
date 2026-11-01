@@ -13,6 +13,10 @@ export interface WeighIn {
   protocolOk: boolean;
   bedAt: string | null;
   wakeAt: string | null;
+  /** Night sleep as a length, when no bed and wake times were given (voice). */
+  sleepMinutes?: number | null;
+  /** Naps on this day. */
+  napMinutes?: number | null;
   recordedAt: string;
 }
 

@@ -3,6 +3,7 @@
 import { useFormSubmit } from "@/components/useFormSubmit";
 import { changePasswordAction, type FormState } from "@/app/actions/auth";
 import { saveGymAction, type MeasureState } from "@/app/actions/fitness";
+import { createTokenAction, type TokenState } from "@/app/actions/voice";
 import type { GymSettings } from "@/lib/fitness/equipment";
 
 const PLATE_OPTIONS = [25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5];
@@ -103,6 +104,36 @@ export function PasswordForm() {
       ) : null}
       <button type="submit" className="btn small" disabled={pending}>
         Change password
+      </button>
+    </form>
+  );
+}
+
+/** Makes a Shortcut token. It is shown once, here; only its hash is stored. */
+export function TokenForm({ endpoint }: { endpoint: string }) {
+  const [state, onSubmit, pending] = useFormSubmit<TokenState>(createTokenAction);
+  return (
+    <form onSubmit={onSubmit} className="card">
+      <label className="field">
+        <span>Name for this token</span>
+        <input className="input" name="label" defaultValue="iPhone Shortcut" maxLength={60} />
+      </label>
+      {state?.error ? (
+        <p className="form-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+      {state?.token ? (
+        <div className="stack tight" role="status">
+          <p className="sm">
+            <b>Copy it now.</b> It won&apos;t be shown again. In the Shortcut, the Authorization header is <code>Bearer</code>, a space, then this:
+          </p>
+          <input className="input" readOnly value={state.token} aria-label="New token" onFocus={(e) => e.currentTarget.select()} />
+          <p className="sm t3">Address: {endpoint}</p>
+        </div>
+      ) : null}
+      <button type="submit" className="btn small" disabled={pending}>
+        {pending ? "Making…" : "Make a token"}
       </button>
     </form>
   );

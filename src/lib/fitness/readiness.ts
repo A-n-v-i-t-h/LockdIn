@@ -11,6 +11,8 @@ export interface Gate {
   status: GateStatus;
   open: boolean;
   sleepMinutes: number | null;
+  /** The part of sleepMinutes that was naps (v2). */
+  napMinutes?: number;
   sleepOk: boolean | null;
   kcal: number | null;
   kcalTarget: number;
@@ -26,9 +28,26 @@ export function sleepMinutes(bedAt: string | null | undefined, wakeAt: string | 
   return m > 0 && m < 24 * 60 ? m : null;
 }
 
+/**
+ * A day's sleep for the gate: the night (bed to wake, or a length said without times),
+ * plus that day's naps when the rules count them. No night logged means missing,
+ * even with a nap: a nap alone isn't a night.
+ */
+export function daySleep(
+  w: { bedAt: string | null; wakeAt: string | null; sleepMinutes?: number | null; napMinutes?: number | null } | null,
+  rules: RuleSet,
+): { total: number | null; nap: number } {
+  if (!w) return { total: null, nap: 0 };
+  const night = sleepMinutes(w.bedAt, w.wakeAt) ?? w.sleepMinutes ?? null;
+  if (night === null) return { total: null, nap: 0 };
+  const nap = rules.readiness.countNaps ? (w.napMinutes ?? 0) : 0;
+  return { total: night + nap, nap };
+}
+
 export function readinessGate(input: {
   phase: Phase;
   sleepMinutes: number | null;
+  napMinutes?: number;
   yesterdayKcal: number | null;
   kcalTarget: number;
   rules: RuleSet;
@@ -37,8 +56,10 @@ export function readinessGate(input: {
   const kcalFraction = input.yesterdayKcal === null ? null : input.yesterdayKcal / input.kcalTarget;
   const sleepOk = input.sleepMinutes === null ? null : input.sleepMinutes >= rules.readiness.minSleepMinutes;
   const kcalOk = kcalFraction === null ? null : kcalFraction >= rules.readiness.minKcalFraction;
+  const nap = input.napMinutes ?? 0;
   const base = {
     sleepMinutes: input.sleepMinutes,
+    ...(nap > 0 ? { napMinutes: nap } : {}),
     sleepOk,
     kcal: input.yesterdayKcal,
     kcalTarget: input.kcalTarget,
@@ -76,8 +97,12 @@ export function readinessGate(input: {
 
   const minSleep = fmtDuration(rules.readiness.minSleepMinutes);
   const minPct = Math.round(rules.readiness.minKcalFraction * 100);
-  if (sleepOk) reasons.push(`Slept ${fmtDuration(input.sleepMinutes!)} (≥ ${minSleep}).`);
-  else reasons.push(`Slept ${fmtDuration(input.sleepMinutes!)}, under ${minSleep}.`);
+  const slept =
+    nap > 0
+      ? `Slept ${fmtDuration(input.sleepMinutes! - nap)} + ${fmtDuration(nap)} nap = ${fmtDuration(input.sleepMinutes!)}`
+      : `Slept ${fmtDuration(input.sleepMinutes!)}`;
+  if (sleepOk) reasons.push(`${slept} (≥ ${minSleep}).`);
+  else reasons.push(`${slept}, under ${minSleep}.`);
   if (kcalOk) reasons.push(`Ate ${Math.round(kcalFraction! * 100)}% of target yesterday (≥ ${minPct}%).`);
   else reasons.push(`Ate ${Math.round(kcalFraction! * 100)}% of target yesterday, under ${minPct}%.`);
 

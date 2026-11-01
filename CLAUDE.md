@@ -102,6 +102,25 @@ Next.js 16: read `node_modules/next/dist/docs/` before framework work (async req
   approves on /coach (his words: "automatic changes but my approval for drastic changes").
   The instructions live in `AI_BRIEF` and ship with a deploy, not in the routine prompt.
 
+## Voice (`src/lib/voice`, his decision 2026-11-01)
+
+- He talks; the app logs (`D:\Dev\Gym\docs\06-dashboard.md` → Change 2026-11-01). Input is the
+  iOS Shortcut (`POST /api/voice`, `Authorization: Bearer lk_…`, tokens made in Settings, only a
+  SHA-256 hash stored, `api_tokens`) or the box at the top of home and on `/voice`.
+- `parse.ts` is plain code, no model: weight, sleep (a length or bed–wake times), naps, waist,
+  sets. Exercise names match `ALIASES` plus the program names; today's card is passed as
+  `preferred`, so "lateral raise" means the one on today's card. What it can't read is the
+  entry's `leftover`, status `pending`, for the nightly routine (04:30 IST, not built yet: food via
+  INDB and his kitchen-scale grams, tasks, habits).
+- `apply.ts` writes through the normal repo writers. Entries are dated by `logicalDate` (before
+  04:00 = the day before). Weight, sleep and naps merge into the day's `weigh_ins` row (naps add
+  up); sets go to the card's slot, the substitute's slot, or an added `x1…x9` slot, numbered on
+  from what's logged, with the card's weight when none is said. Each item stores what it replaced,
+  so `undoVoiceEntry` reverts the entry unless a hand edit has replaced it since.
+- Sleep: `weigh_ins.sleep_minutes` (a night said as a length) and `nap_minutes`. They join
+  `inputsDigest` only when present, so older runs keep their digests. Rules v2 counts the day's
+  naps toward R1 (`daySleep` in `readiness.ts`); v1 is unchanged.
+
 ## UI
 
 Stencil (`docs/design/stencil-reference.html`; the written spec and the Iron backup are in
@@ -138,6 +157,8 @@ errors keep input). Keep pages passing axe WCAG 2.1 AA and 320 px widths (the e2
 - PGlite and postgres.js differ in parameter serialisation, and the tests only run PGlite.
   The first deploy stored every jsonb value as a JSON string (fixed in `drivers.ts`). After
   touching the driver or adding a new column type, check the live database, not just the tests.
+- A **demo account** exists online (`demo@lockdin.app`, created 2026-10-05; login in
+  `demo.credentials.online.local.txt`). Its data is separate from his; use it to try changes.
 - His local account exists (`owner.credentials.local.txt`, gitignored), seeded from `LOG.md`:
   the 7 Sep weigh-in (57.7 kg), the two single-value month-0 tape readings, Phase 1 targets,
   and the plan's two goals. The ranged month-0 values stay in `LOG.md` until the assisted re-measure.

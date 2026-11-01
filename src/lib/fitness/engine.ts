@@ -37,7 +37,7 @@ import {
   type TrackState,
   type Transition,
 } from "./progression";
-import { readinessGate, sleepMinutes, type Gate } from "./readiness";
+import { daySleep, readinessGate, type Gate } from "./readiness";
 import type { RuleSet } from "./rules";
 import { dayPlan, isRampIn, nextDateForTrack, phaseOf, PHASE_LABEL, weekNumber, type Phase, type ScheduleSettings } from "./schedule";
 
@@ -202,7 +202,7 @@ export function computeMorning(input: EngineInput): MorningOutput {
 
   // ---- Morning inputs ----
   const todayWeigh = input.weighIns.find((w) => w.date === date) ?? null;
-  const sleep = todayWeigh ? sleepMinutes(todayWeigh.bedAt, todayWeigh.wakeAt) : null;
+  const { total: sleep, nap } = daySleep(todayWeigh, rules);
   const sevenDay = sevenDayAverage(input.weighIns, date);
   const previousSevenDay = sevenDayAverage(input.weighIns, addDays(date, -7));
   const weeklyChange =
@@ -219,6 +219,7 @@ export function computeMorning(input: EngineInput): MorningOutput {
   const gate = readinessGate({
     phase,
     sleepMinutes: sleep,
+    napMinutes: nap,
     yesterdayKcal: yTotals?.kcal ?? null,
     kcalTarget: yesterdayTarget.kcal,
     rules,
@@ -371,7 +372,13 @@ export function inputsDigest(input: EngineInput): string {
     stableStringify(input.gym),
     stableStringify(input.schedule),
     input.previousRunAsOf ?? "",
-    ...input.weighIns.map((w) => `w${j([w.id, w.recordedAt, w.date, w.weight, w.protocolOk, w.bedAt, w.wakeAt])}`),
+    // Sleep lengths and naps (2026-11-01) join the fingerprint only when present,
+    // so runs stored before they existed keep their digests.
+    ...input.weighIns.map((w) => {
+      const base = [w.id, w.recordedAt, w.date, w.weight, w.protocolOk, w.bedAt, w.wakeAt];
+      const extra = w.sleepMinutes != null || w.napMinutes != null ? [w.sleepMinutes ?? null, w.napMinutes ?? null] : [];
+      return `w${j([...base, ...extra])}`;
+    }),
     ...input.nutrition.map((n) => `n${j([n.id, n.recordedAt, n.date, n.kcal, n.protein, n.carbs, n.fat, n.note])}`),
     ...input.measurements.map((m) => `m${j([m.id, m.recordedAt, m.date, m.kind, m.valueCm])}`),
     ...input.sets.map((s) => `s${j([s.id, s.recordedAt, s.date, s.track, s.exercise, s.slot, s.setIndex, s.weight, s.reps, s.isWarmup])}`),

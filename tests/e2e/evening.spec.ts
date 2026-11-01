@@ -11,7 +11,8 @@ test.describe("evening, Thursday 29 October 18:45", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Evening, Anvith");
     const order = await page.locator("main > .stack").evaluateAll((els) => els.map((e) => e.textContent?.slice(0, 60) ?? ""));
-    expect(order[0]).toContain("Station 04");
+    expect(order[0]).toContain("Say it");
+    expect(order[1]).toContain("Station 04");
     expect(order.join(" ")).toContain("Tonight · Cronometer totals");
   });
 
@@ -171,7 +172,7 @@ test.describe("evening, Thursday 29 October 18:45", () => {
     await page.getByRole("button", { name: "Run coach now" }).click();
     await expect(page).toHaveURL(/saved=coach/);
 
-    await page.getByRole("link", { name: "Rules v1" }).click();
+    await page.getByRole("link", { name: "Rules v2" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rules");
     await expect(page.getByText("Double progression: every set at the top of the range → add one step")).toBeVisible();
     expect(errors).toEqual([]);

@@ -37,7 +37,7 @@ export function CheckinForm(props: {
   today: string;
   dateLabel: string;
   mondayWaist: boolean;
-  initial: { weight: number | null; protocolOk: boolean; bed: string; wake: string; waist: number | null };
+  initial: { weight: number | null; protocolOk: boolean; bed: string; wake: string; nap: number | null; waist: number | null };
   sleepFromHistory: boolean;
   previous: { date: string; weight: number } | null;
   previousAvg: number | null;
@@ -50,6 +50,7 @@ export function CheckinForm(props: {
   const [field, setField] = useState<Field>("weight");
   const [bed, setBed] = useState(props.initial.bed);
   const [wake, setWake] = useState(props.initial.wake);
+  const [nap, setNap] = useState(props.initial.nap ? String(props.initial.nap) : "");
   const showWaist = props.mondayWaist || props.initial.waist !== null;
 
   const press = (key: string) => {
@@ -156,6 +157,21 @@ export function CheckinForm(props: {
             <input className="input num" type="time" name="wake" value={wake} onChange={(e) => setWake(e.target.value)} />
           </label>
         </div>
+        <label className="field">
+          <span>Naps today (minutes)</span>
+          <input
+            className="input num"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={600}
+            step={5}
+            name="nap"
+            value={nap}
+            placeholder="0"
+            onChange={(e) => setNap(e.target.value)}
+          />
+        </label>
         <p className="sm t3">
           {props.editing ? "Saved times. Change them if they're off." : props.sleepFromHistory ? "Filled from your last check-in. Change what differs." : "Usual times. Change them to tonight's."}
         </p>

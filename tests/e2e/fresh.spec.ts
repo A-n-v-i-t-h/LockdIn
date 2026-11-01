@@ -83,7 +83,8 @@ test.describe("the real starting point", () => {
       await expect(page.getByText("Wk 02 · Thu 17 Sep")).toBeVisible();
       await expect(page.getByText("Ramp-in (trainer block)", { exact: false })).toBeVisible();
       const order = await page.locator("main > .stack").evaluateAll((els) => els.map((e) => e.textContent?.slice(0, 40) ?? ""));
-      expect(order[0]).toContain("Station 04");
+      expect(order[0]).toContain("Say it");
+      expect(order[1]).toContain("Station 04");
       expect(order.join(" ")).toContain("Tonight · Cronometer totals");
       await expect(page.getByText("Tonight · ~60 min · optional")).toBeVisible();
       await expect(page.locator(".st-banner")).toContainText("Ramp-in");

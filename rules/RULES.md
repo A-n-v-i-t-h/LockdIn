@@ -1,11 +1,16 @@
-# Coach rules, v1
+# Coach rules, v2
+
+**v2 (2026-11-01, his call):** naps count. R1's sleep is last night (bed to wake, or a
+length said by voice) plus the naps logged that day; v1 counted the night only. Every
+other number is unchanged from v1. Split sleep is not fully the same as the hours in one
+block; the 7 h threshold is still a placeholder.
 
 The fitness coach changes loads, reps and calorie targets **only** through these
 rules. The code that runs them is `src/lib/fitness/rules.ts` (numbers) and
 `progression.ts`, `nutrition.ts`, `readiness.ts`, `card.ts` (logic). Every change
 the coach announces cites a rule ID from this page.
 
-**Changing a rule means a new version.** Add `RULES_V2` next to `RULES_V1`, keep v1
+**Changing a rule means a new version.** Add the next version next to `RULES_V1`/`RULES_V2`, keep the old ones
 callable (the monthly replay recomputes old prescriptions under the version they
 were made with), switch `CURRENT_RULES`, and copy this file to the new version.
 
@@ -56,7 +61,7 @@ moves by at most one step.
 
 | ID | Rule |
 |---|---|
-| R1 | A best-set attempt (last set of the first working lift: every clean rep at the planned load) is allowed when last night's sleep is **≥ 7 h** and yesterday's calories were **≥ 90%** of target. Placeholders until about six weeks of his own data exist. Missing either input keeps the gate closed and says what is missing. |
+| R1 | A best-set attempt (last set of the first working lift: every clean rep at the planned load) is allowed when sleep (last night plus that day's naps, v2) is **≥ 7 h** and yesterday's calories were **≥ 90%** of target. Placeholders until about six weeks of his own data exist. Missing either input keeps the gate closed and says what is missing. |
 | R2 | No best-set attempt on a lift within **14 days** of its deload. |
 | R3 | No best-set attempts during the ramp-in (weeks 1–2) or the baseline week. |
 

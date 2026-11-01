@@ -25,9 +25,9 @@ export type Author = "user" | "ai";
 export async function loadWeighIns(q: Queryable, userId: string, asOf = FAR_FUTURE): Promise<WeighIn[]> {
   const rows = await q.query<{
     id: string; date: string; weight_kg: number | null; protocol_ok: boolean;
-    bed_at: string | null; wake_at: string | null; recorded_at: string;
+    bed_at: string | null; wake_at: string | null; sleep_minutes: number | null; nap_minutes: number | null; recorded_at: string;
   }>(
-    `select id, date, weight_kg, protocol_ok, bed_at, wake_at, recorded_at
+    `select id, date, weight_kg, protocol_ok, bed_at, wake_at, sleep_minutes, nap_minutes, recorded_at
      from weigh_ins where user_id = $1 and ${asOfClause()} order by date`,
     [userId, asOf],
   );
@@ -38,6 +38,8 @@ export async function loadWeighIns(q: Queryable, userId: string, asOf = FAR_FUTU
     protocolOk: r.protocol_ok,
     bedAt: r.bed_at,
     wakeAt: r.wake_at,
+    ...(r.sleep_minutes !== null ? { sleepMinutes: r.sleep_minutes } : {}),
+    ...(r.nap_minutes !== null ? { napMinutes: r.nap_minutes } : {}),
     recordedAt: r.recorded_at,
   }));
 }
@@ -225,17 +227,50 @@ async function supersede(q: Queryable, table: string, where: string, params: unk
 export async function saveWeighIn(
   q: Queryable,
   userId: string,
-  input: { date: string; weight: number | null; protocolOk: boolean; bedAt: string | null; wakeAt: string | null; note?: string },
+  input: {
+    date: string; weight: number | null; protocolOk: boolean; bedAt: string | null; wakeAt: string | null;
+    sleepMinutes?: number | null; napMinutes?: number | null; note?: string;
+  },
   at: string,
 ): Promise<string> {
   assertDate(input.date);
   const prev = await supersede(q, "weigh_ins", "user_id = $1 and date = $2::date", [userId, input.date], at);
   const rows = await q.query<{ id: string }>(
-    `insert into weigh_ins (user_id, date, weight_kg, protocol_ok, bed_at, wake_at, note, recorded_at, supersedes)
-     values ($1, $2::date, $3::numeric, $4, $5::timestamptz, $6::timestamptz, $7, $8::timestamptz, $9::uuid) returning id`,
-    [userId, input.date, input.weight, input.protocolOk, input.bedAt, input.wakeAt, input.note ?? "", at, prev],
+    `insert into weigh_ins (user_id, date, weight_kg, protocol_ok, bed_at, wake_at, sleep_minutes, nap_minutes, note, recorded_at, supersedes)
+     values ($1, $2::date, $3::numeric, $4, $5::timestamptz, $6::timestamptz, $7::int, $8::int, $9, $10::timestamptz, $11::uuid) returning id`,
+    [
+      userId, input.date, input.weight, input.protocolOk, input.bedAt, input.wakeAt,
+      input.sleepMinutes ?? null, input.napMinutes ?? null, input.note ?? "", at, prev,
+    ],
   );
   return rows[0].id;
+}
+
+/** The current check-in row for a day, or null. */
+export async function currentWeighIn(q: Queryable, userId: string, date: string): Promise<WeighIn | null> {
+  const rows = await q.query<{
+    id: string; date: string; weight_kg: number | null; protocol_ok: boolean; bed_at: string | null; wake_at: string | null;
+    sleep_minutes: number | null; nap_minutes: number | null; recorded_at: string;
+  }>(
+    `select id, date, weight_kg, protocol_ok, bed_at, wake_at, sleep_minutes, nap_minutes, recorded_at
+     from weigh_ins where user_id = $1 and date = $2::date and superseded_at is null`,
+    [userId, date],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    id: r.id, date: r.date, weight: r.weight_kg, protocolOk: r.protocol_ok, bedAt: r.bed_at, wakeAt: r.wake_at,
+    sleepMinutes: r.sleep_minutes, napMinutes: r.nap_minutes, recordedAt: r.recorded_at,
+  };
+}
+
+/** Undo one write: drop the row, or put back the version it replaced. */
+export async function restoreWeighIn(q: Queryable, userId: string, date: string, previous: WeighIn | null, at: string): Promise<void> {
+  if (!previous) {
+    await supersede(q, "weigh_ins", "user_id = $1 and date = $2::date", [userId, date], at);
+    return;
+  }
+  await saveWeighIn(q, userId, { ...previous, date }, at);
 }
 
 export async function saveNutrition(
@@ -279,6 +314,15 @@ export async function saveMeasurement(
     [userId, input.date, input.kind, input.valueCm, input.note ?? "", at, prev],
   );
   return rows[0].id;
+}
+
+/** The current reading of one measurement on a day, or null. */
+export async function currentMeasurement(q: Queryable, userId: string, date: string, kind: MeasurementKind): Promise<{ id: string; valueCm: number } | null> {
+  const rows = await q.query<{ id: string; value_cm: number }>(
+    `select id, value_cm from measurements where user_id = $1 and date = $2::date and kind = $3 and superseded_at is null`,
+    [userId, date, kind],
+  );
+  return rows[0] ? { id: rows[0].id, valueCm: rows[0].value_cm } : null;
 }
 
 export interface SessionRow {

@@ -208,7 +208,7 @@ describe("coach runs", () => {
   it("creates a run, then only a new revision when inputs change", async () => {
     const first = await runCoach(db, user.id, { trigger: "checkin", at: at("2026-09-22", "07:30") });
     expect(first.created).toBe(true);
-    expect(first.run).toMatchObject({ runDate: "2026-09-22", revision: 1, rulesVersion: "v1" });
+    expect(first.run).toMatchObject({ runDate: "2026-09-22", revision: 1, rulesVersion: "v2" });
     expect(first.run.output.card.session?.key).toBe("pull_a");
     const same = await runCoach(db, user.id, { trigger: "cron", at: at("2026-09-22", "10:00") });
     expect(same).toMatchObject({ created: false, run: { id: first.run.id } });

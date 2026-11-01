@@ -12,6 +12,11 @@ import { CheckinForm } from "./CheckinForm";
 export const metadata: Metadata = { title: "Morning check-in" };
 export const dynamic = "force-dynamic";
 
+function minusMinutes(hhmm: string, minutes: number): string {
+  const t = (((Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) - minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
 export default async function CheckinPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const user = await requireUser();
   const db = await getDb();
@@ -25,6 +30,13 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
   const avgBefore = sevenDayAverage(weighIns.filter((w) => w.date < date), addDays(date, -1));
   const waist = measurements.find((m) => m.kind === "waist" && m.date === date) ?? null;
   const lastWaist = measurements.filter((m) => m.kind === "waist" && m.date < date).at(-1) ?? null;
+  // A night said by voice as a length has no times: show it as bed = wake − length.
+  const wake = existing?.wakeAt ? localTime(new Date(existing.wakeAt)) : usual.wake;
+  const bed = existing?.bedAt
+    ? localTime(new Date(existing.bedAt))
+    : existing?.sleepMinutes
+      ? minusMinutes(wake, existing.sleepMinutes)
+      : usual.bed;
 
   return (
     <main id="main" className="scr">
@@ -44,8 +56,9 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
         initial={{
           weight: existing?.weight ?? null,
           protocolOk: existing?.protocolOk ?? true,
-          bed: existing?.bedAt ? localTime(new Date(existing.bedAt)) : usual.bed,
-          wake: existing?.wakeAt ? localTime(new Date(existing.wakeAt)) : usual.wake,
+          bed,
+          wake,
+          nap: existing?.napMinutes ?? null,
           waist: waist?.valueCm ?? null,
         }}
         sleepFromHistory={!existing && usual.fromHistory}
