@@ -25,6 +25,28 @@ describe("check-in phrases", () => {
     ]);
   });
 
+  it("reads two measurements said without a comma between them", () => {
+    // Siri, 6 Dec: the weight was dropped because the whole line read as sleep.
+    expect(items("Weight 62.55 KG sleep 8.5 hours")).toMatchObject([
+      { kind: "weight", kg: 62.55 },
+      { kind: "sleep", minutes: 510 },
+    ]);
+    expect(items("slept 8 hours weight 62.4")).toMatchObject([
+      { kind: "sleep", minutes: 480 },
+      { kind: "weight", kg: 62.4 },
+    ]);
+    expect(items("slept 7 hours nap 30 minutes waist 74")).toMatchObject([
+      { kind: "sleep", minutes: 420 },
+      { kind: "nap", minutes: 30 },
+      { kind: "waist", cm: 74 },
+    ]);
+    // Bed-to-wake stays one piece.
+    expect(items("went to bed at 11 woke at 6 weight 62")).toMatchObject([
+      { kind: "sleep", minutes: 420 },
+      { kind: "weight", kg: 62 },
+    ]);
+  });
+
   it("reads spoken numbers and bed-to-wake times", () => {
     expect(items("weighed sixty two point four kilos this morning and slept from 3 to 8:30")).toMatchObject([
       { kind: "weight", kg: 62.4 },
@@ -73,11 +95,17 @@ describe("sets", () => {
       { exercise: "cable_lateral_raise", weight: 10, reps: [12, 12, 12] },
     ]);
     expect(items("did 3 sets of 8 on squat at 70", [])).toMatchObject([{ exercise: "back_squat", weight: 70, reps: [8, 8, 8] }]);
+    // Reps said before sets.
+    expect(items("bench press 50 kilos 6 reps 3 sets", [])).toMatchObject([{ exercise: "bench_press", weight: 50, reps: [6, 6, 6] }]);
+    expect(items("ohp 25 kg 8 reps for 2 sets", [])).toMatchObject([{ exercise: "ohp", weight: 25, reps: [8, 8] }]);
   });
 
   it("reads belt and bodyweight work", () => {
     expect(items("pull ups plus 10 for 6, 6, 5", [])).toMatchObject([{ exercise: "pullup", weight: 10, reps: [6, 6, 5] }]);
     expect(items("pullups bodyweight 8 reps", [])).toMatchObject([{ exercise: "pullup", weight: 0, reps: [8] }]);
+    // Bare numbers on a belt lift are reps, not a belt weight.
+    expect(items("pull-ups 10, 8 and 7", [])).toMatchObject([{ exercise: "pullup", weight: null, reps: [10, 8, 7] }]);
+    expect(items("pull ups 10 8 7", [])).toMatchObject([{ exercise: "pullup", weight: null, reps: [10, 8, 7] }]);
     expect(items("hanging leg raise 3 sets of 10", [])).toMatchObject([{ exercise: "hanging_leg_raise", weight: null, reps: [10, 10, 10] }]);
   });
 

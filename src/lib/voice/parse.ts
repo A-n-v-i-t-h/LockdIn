@@ -288,6 +288,28 @@ function kindOf(piece: string, preferred: string[]): "sleep" | "nap" | "weight" 
   return null;
 }
 
+// Where a new check-in measurement starts. Dictation often drops the comma between two
+// ("weight 62.55 kg sleep 8.5 hours"), and a piece reads as one kind only.
+const MEASURE_START =
+  /\b(?:weigh in|weigh-in|weighed|weighing|weigh|(?<!body |no )weight|scale|slept|sleep|asleep|went to bed|power nap|napped|naps|nap|waist)\b/g;
+
+/** Cut a piece where a different measurement starts after a number: "weight 62.5 sleep 8 hours". */
+function splitMeasures(part: string, preferred: string[]): string[] {
+  if (findExercise(part, preferred)) return [part];
+  const out: string[] = [];
+  let start = 0;
+  for (const m of part.matchAll(MEASURE_START)) {
+    const head = part.slice(start, m.index).trim();
+    if (!/\d/.test(head)) continue;
+    const kind = kindOf(head, preferred);
+    if (kind === null || kind === kindOf(m[0], preferred)) continue;
+    out.push(head);
+    start = m.index;
+  }
+  out.push(part.slice(start).trim());
+  return out.filter(Boolean);
+}
+
 /** Split on sentence ends, "then", and on ", " / " and " between two pieces that each name something. */
 function pieces(text: string, preferred: string[]): { text: string; kind: ReturnType<typeof kindOf> }[] {
   const sentences = text
@@ -296,7 +318,11 @@ function pieces(text: string, preferred: string[]): { text: string; kind: Return
     .filter(Boolean) as string[];
   const out: { text: string; kind: ReturnType<typeof kindOf> }[] = [];
   for (const sentence of sentences) {
-    const parts = sentence.split(/,|\band\b|\bplus\b(?!\s*\d)/).map((p) => p.trim()).filter(Boolean);
+    const parts = sentence
+      .split(/,|\band\b|\bplus\b(?!\s*\d)/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .flatMap((p) => splitMeasures(p, preferred));
     let group: { text: string; kind: ReturnType<typeof kindOf> } | null = null;
     for (const part of parts) {
       const kind = kindOf(part, preferred);
@@ -422,7 +448,15 @@ function readSets(s: string, preferred: string[]): VoiceItem | null {
   let r = rest;
 
   const bodyweight = /\b(bodyweight|body weight|bw|no weight|just body)\b/.test(r);
-  const setsOf = /(\d+)\s*sets?\s*(?:of|for|x)?\s*(\d+)/.exec(r);
+  // "6 reps 3 sets", "6 reps for 3 sets", "6 reps x 3 sets".
+  const repsSets = /(\d+)\s*reps?\s*(?:,|for|x|times|of)?\s*(\d+)\s*sets?\b/.exec(r);
+  const setsOf = repsSets ? null : /(\d+)\s*sets?\s*(?:of|for|x)?\s*(\d+)/.exec(r);
+  if (repsSets) {
+    const each = Number(repsSets[1]);
+    const n = Number(repsSets[2]);
+    if (n >= 1 && n <= MAX_SETS) reps = Array(n).fill(each);
+    r = r.replace(repsSets[0], " ");
+  }
   if (setsOf) {
     const n = Number(setsOf[1]);
     const each = Number(setsOf[2]);
@@ -446,8 +480,10 @@ function readSets(s: string, preferred: string[]): VoiceItem | null {
   }
   if (!reps.length) {
     // Bare numbers: "bench 60 8 8 7" → weight first (if it takes one), then reps.
+    // Belt lifts are bodyweight unless the weight is said ("plus 10", "10 kg"), so
+    // "pull-ups 10, 8 and 7" is three sets of reps.
     const nums = [...r.matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
-    if (def.equipment !== "none" && !bodyweight && weight === null && nums.length >= 2) {
+    if (def.equipment !== "none" && def.equipment !== "belt" && !bodyweight && weight === null && nums.length >= 2) {
       weight = nums.shift()!;
     }
     reps = nums.filter((n) => Number.isInteger(n));
