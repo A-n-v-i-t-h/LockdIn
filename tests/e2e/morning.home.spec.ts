@@ -87,6 +87,9 @@ test.describe("morning, Thursday 29 October (week 8)", () => {
       "/",
       "/checkin",
       "/tonight",
+      "/food",
+      "/food/list",
+      "/food/list/new",
       "/train",
       "/train/week",
       "/train/progress",
@@ -113,7 +116,7 @@ test.describe("morning, Thursday 29 October (week 8)", () => {
 
   test("small phones (320 px) don't scroll sideways", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    for (const p of ["/", "/train", "/train/week", "/train/progress", "/train/history", "/coach", "/plan", "/calendar", "/journal", "/settings", "/checkin", "/tonight"]) {
+    for (const p of ["/", "/train", "/train/week", "/train/progress", "/train/history", "/coach", "/plan", "/calendar", "/journal", "/settings", "/checkin", "/tonight", "/food", "/food/list"]) {
       await page.goto(p);
       await expectNoHorizontalScroll(page);
     }

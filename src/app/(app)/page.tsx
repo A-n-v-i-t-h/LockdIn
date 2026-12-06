@@ -137,12 +137,12 @@ export default async function Home() {
         <b>{avg === null ? "—" : avg.toFixed(1)}</b>
         <span className="sm t2">{out.morning.weeklyChange === null ? "7-day avg" : `${fmtSignedKg(out.morning.weeklyChange)} / wk`}</span>
       </div>
-      <Link href="/tonight">
+      <Link href="/food">
         <span className="lbl">Protein</span>
         <b>{tonight ? Math.round(tonight.protein) : "—"}</b>
         <span className="sm t2">of {nightTarget.protein} g</span>
       </Link>
-      <Link href="/tonight">
+      <Link href="/food">
         <span className="lbl">Kcal</span>
         <b>{tonight ? fmtInt(tonight.kcal) : "—"}</b>
         <span className="sm t2">of {fmtInt(nightTarget.kcal)}</span>
@@ -155,22 +155,21 @@ export default async function Home() {
       <section className={`card${tonight ? "" : " warn-edge"}`} aria-labelledby="tonight-h">
         <div className="row">
           <span id="tonight-h" className="lbl">
-            Tonight · Cronometer totals
+            Food · {fmtShort(v.nightDate)}
           </span>
-          <span className={`chip${tonight ? " good" : ""}`}>{tonight ? "Logged" : "Four numbers"}</span>
+          <span className={`chip${tonight ? " good" : ""}`}>{tonight ? "Logged" : "Say it"}</span>
         </div>
         {tonight ? (
           <p className="sub">
-            {fmtInt(tonight.kcal)} kcal · {Math.round(tonight.protein)} P · {Math.round(tonight.carbs)} C · {Math.round(tonight.fat)} F for{" "}
-            {fmtShort(v.nightDate)}.
+            {fmtInt(tonight.kcal)} kcal · {Math.round(tonight.protein)} P · {Math.round(tonight.carbs)} C · {Math.round(tonight.fat)} F so far.
           </p>
         ) : (
           <p className="sub">
             Targets: {fmtInt(nightTarget.kcal)} kcal · {nightTarget.protein} P · {fmtKg(nightTarget.carbs)} C · {nightTarget.fat} F.
           </p>
         )}
-        <Link href="/tonight" className={tonight ? "btn ghost" : "btn"}>
-          <Icon name="food" size={20} /> {tonight ? "Edit totals" : "Log totals"}
+        <Link href={`/food?date=${v.nightDate}`} className={tonight ? "btn ghost" : "btn"}>
+          <Icon name="food" size={20} /> {tonight ? "See food" : "Log food"}
         </Link>
       </section>
     ) : null;

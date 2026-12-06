@@ -421,10 +421,66 @@ create table if not exists api_tokens (
 create unique index if not exists api_tokens_hash on api_tokens (token_hash);
 `;
 
+// Food by voice, added 2026-12-06. His food list (numbers per 100 g, named portions
+// in grams) and one row per food he said. Entries keep the numbers they were priced
+// with; unknown foods wait as 'pending' for the nightly estimate. A day with entries
+// gets its totals written to nutrition_days (source 'foods'), so the coach reads them.
+const food = `
+create table if not exists foods (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references app_users(id) on delete cascade,
+  name          text not null check (length(name) between 1 and 80),
+  aliases       jsonb not null default '[]',
+  kcal          numeric(6,1) not null check (kcal between 0 and 950),
+  protein_g     numeric(5,1) not null check (protein_g between 0 and 100),
+  carbs_g       numeric(5,1) not null check (carbs_g between 0 and 100),
+  fat_g         numeric(5,1) not null check (fat_g between 0 and 100),
+  portions      jsonb not null default '{}',
+  default_unit  text not null default 'g',
+  raw_factor    numeric(4,2) check (raw_factor between 1 and 6),
+  source        text not null check (source in ('mine','estimated')),
+  author        text not null default 'user' check (author in ('user','ai')),
+  note          text not null default '',
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  deleted_at    timestamptz
+);
+create unique index if not exists foods_name on foods (user_id, lower(name)) where deleted_at is null;
+
+create table if not exists food_entries (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null references app_users(id) on delete cascade,
+  date            date not null,
+  meal            text not null default '' check (meal in ('','breakfast','lunch','dinner','snack')),
+  said            text not null check (length(said) between 1 and 200),
+  name            text not null check (length(name) between 1 and 120),
+  qty             numeric(7,2),
+  unit            text,
+  raw             boolean not null default false,
+  food_id         uuid references foods(id),
+  grams           numeric(7,1),
+  kcal            numeric(7,1),
+  protein_g       numeric(6,1),
+  carbs_g         numeric(6,1),
+  fat_g           numeric(6,1),
+  status          text not null check (status in ('priced','pending','rejected')),
+  author          text not null default 'user' check (author in ('user','ai')),
+  voice_entry_id  uuid,
+  pos             smallint not null default 0,
+  ${versioned},
+  supersedes      uuid references food_entries(id)
+);
+create index if not exists food_entries_day on food_entries (user_id, date) where superseded_at is null;
+create index if not exists food_entries_pending on food_entries (user_id, status) where status = 'pending' and superseded_at is null;
+
+alter table nutrition_days add column if not exists source text not null default 'typed' check (source in ('typed','foods'));
+`;
+
 export const MIGRATIONS: Migration[] = [
   { version: "0001_init", sql: init },
   { version: "0002_forearms_front_waist", sql: forearmsFrontWaist },
   { version: "0003_day_changes", sql: dayChanges },
   { version: "0004_ai_coach", sql: aiCoach },
   { version: "0005_voice", sql: voice },
+  { version: "0006_food", sql: food },
 ];

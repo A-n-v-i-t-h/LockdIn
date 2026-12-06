@@ -121,6 +121,23 @@ Next.js 16: read `node_modules/next/dist/docs/` before framework work (async req
   `inputsDigest` only when present, so older runs keep their digests. Rules v2 counts the day's
   naps toward R1 (`daySleep` in `readiness.ts`); v1 is unchanged.
 
+## Food (`src/lib/food`, his decision 2026-12-06)
+
+- He says meals ("lunch 2 roti, a katori of dal and 150 g paneer"); `src/lib/voice/food.ts` splits
+  them into foods with amounts (pieces, katori, glass, grams, "raw"). His **food list** (`foods`:
+  numbers per 100 g as eaten, named portions in grams, a default portion, optional cooked-per-raw)
+  prices known names at once; `STARTER_FOODS` (`library.ts`) seeds it from the plan's old library.
+  Names match exactly (name, alias, simple plural), never partially: "chicken biryani" is not Chicken.
+- `food_entries` are append-only and keep the numbers they were priced with; unknown names wait as
+  `pending`. A day with entries gets its totals written to `nutrition_days` with `source = 'foods'`
+  (`syncDayTotals`), so the coach, Tonight and home read them unchanged. Foods replace typed totals
+  on that day. Food writes refresh the coach (the day's totals are in the digest).
+- **Nightly estimate**: `/api/ai/food` (GET context with `FOOD_BRIEF`, POST reply), same
+  `AI_COACH_TOKEN`. It maps pending entries to his foods, adds new foods (`source = 'estimated'`,
+  IFCT 2017 / home recipe / label, named in `note`), or marks them not food. It never edits his
+  foods. Estimated foods show on /food until he taps "Looks right" or edits them; editing a food
+  re-prices its entries from the last 30 days.
+
 ## UI
 
 Stencil (`docs/design/stencil-reference.html`; the written spec and the Iron backup are in

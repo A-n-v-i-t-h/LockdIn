@@ -30,10 +30,10 @@ export default async function TonightPage({ searchParams }: { searchParams: Prom
     <main id="main" className="scr">
       <Header chip={fmtShort(date)} />
       <div className="hd">
-        <div className="eyebrow">End of day · from Cronometer</div>
+        <div className="eyebrow">End of day · typed totals</div>
         <h1 className="h1">Tonight</h1>
         <p className="sub">
-          Four totals, not meals. Targets for {fmtShort(date)}: {fmtInt(target.kcal)} kcal · {target.protein} P · {fmtKg(target.carbs)} C · {target.fat} F.
+          Four totals, not meals. Easier: say each meal on the <Link href="/food" className="link">Food page</Link>, and the totals add up there. Targets for {fmtShort(date)}: {fmtInt(target.kcal)} kcal · {target.protein} P · {fmtKg(target.carbs)} C · {target.fat} F.
         </p>
       </div>
       <nav className="seg" aria-label="Which day">

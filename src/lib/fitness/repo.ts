@@ -285,17 +285,23 @@ export async function restoreWeighIn(q: Queryable, userId: string, date: string,
 export async function saveNutrition(
   q: Queryable,
   userId: string,
-  input: { date: string; kcal: number; protein: number; carbs: number; fat: number; note?: string },
+  input: { date: string; kcal: number; protein: number; carbs: number; fat: number; note?: string; source?: "typed" | "foods" },
   at: string,
 ): Promise<string> {
   assertDate(input.date);
   const prev = await supersede(q, "nutrition_days", "user_id = $1 and date = $2::date", [userId, input.date], at);
   const rows = await q.query<{ id: string }>(
-    `insert into nutrition_days (user_id, date, kcal, protein_g, carbs_g, fat_g, note, recorded_at, supersedes)
-     values ($1, $2::date, $3::int, $4::numeric, $5::numeric, $6::numeric, $7, $8::timestamptz, $9::uuid) returning id`,
-    [userId, input.date, input.kcal, input.protein, input.carbs, input.fat, input.note ?? "", at, prev],
+    `insert into nutrition_days (user_id, date, kcal, protein_g, carbs_g, fat_g, note, recorded_at, supersedes, source)
+     values ($1, $2::date, $3::int, $4::numeric, $5::numeric, $6::numeric, $7, $8::timestamptz, $9::uuid, $10) returning id`,
+    [userId, input.date, input.kcal, input.protein, input.carbs, input.fat, input.note ?? "", at, prev, input.source ?? "typed"],
   );
   return rows[0].id;
+}
+
+/** Remove a day's totals (when the last food of a day is taken away). */
+export async function clearNutrition(q: Queryable, userId: string, date: string, at: string): Promise<void> {
+  assertDate(date);
+  await supersede(q, "nutrition_days", "user_id = $1 and date = $2::date", [userId, date], at);
 }
 
 export const MEASUREMENT_KINDS = ["waist", "arm_r", "arm_l", "chest", "thigh", "hips", "bideltoid", "neck", "forearm_r", "forearm_l", "waist_front"] as const;

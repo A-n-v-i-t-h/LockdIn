@@ -13,7 +13,7 @@ test.describe("evening, Thursday 29 October 18:45", () => {
     const order = await page.locator("main > .stack").evaluateAll((els) => els.map((e) => e.textContent?.slice(0, 60) ?? ""));
     expect(order[0]).toContain("Say it");
     expect(order[1]).toContain("Station 04");
-    expect(order.join(" ")).toContain("Tonight · Cronometer totals");
+    expect(order.join(" ")).toContain("Food · ");
   });
 
   test("logging a workout: one tap, deviations, edits, a swap, an extra lift, finish and reopen", async ({ page }) => {

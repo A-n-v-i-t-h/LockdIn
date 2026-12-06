@@ -23,7 +23,10 @@ import {
   startSession,
   weighInById,
 } from "@/lib/fitness/repo";
+import { amountText } from "@/lib/food/library";
+import { addEntries, ensureStarterFoods, foodNames, listFoods, removeVoiceFood, syncDayTotals, totalsOf, type FoodEntry } from "@/lib/food/repo";
 import { fmtDuration, localDate, logicalDate } from "@/lib/time";
+import type { FoodSaid } from "./food";
 import { parseVoice, type VoiceItem } from "./parse";
 
 export type VoiceSource = "app" | "shortcut";
@@ -33,7 +36,8 @@ export type VoiceStatus = "done" | "pending" | "processed" | "undone";
 export type AppliedItem =
   | { kind: "checkin"; summary: string; date: string; rowId: string; previous: WeighIn | null }
   | { kind: "waist"; summary: string; date: string; rowId: string | null; previousCm: number | null }
-  | { kind: "sets"; summary: string; sets: { sessionId: string; slot: string; setIndex: number; setId: string }[] };
+  | { kind: "sets"; summary: string; sets: { sessionId: string; slot: string; setIndex: number; setId: string }[] }
+  | { kind: "food"; summary: string; date: string; entryIds: string[] };
 
 export interface VoiceEntry {
   id: string;
@@ -149,8 +153,14 @@ export async function logVoice(db: Db, userId: string, input: { text: string; so
   const stamp = at.toISOString();
   // Before 04:00 it still belongs to the day before (late food, a late session).
   const date = logicalDate(at);
-  const { card, runId } = await cardFor(db, userId, date, at);
-  const parsed = parseVoice(text, preferredExercises(card));
+  const [{ card, runId }, foods] = await Promise.all([
+    cardFor(db, userId, date, at),
+    db.tx(async (q) => {
+      await ensureStarterFoods(q, userId, stamp);
+      return listFoods(q, userId);
+    }),
+  ]);
+  const parsed = parseVoice(text, preferredExercises(card), foodNames(foods));
   const problems: string[] = [];
   const leftover = [...parsed.leftover];
 
@@ -245,20 +255,51 @@ export async function logVoice(db: Db, userId: string, input: { text: string; so
       }
     }
 
+    // The entry's id is made first so its food rows can point back to it (undo).
+    const [{ id: entryId }] = await q.query<{ id: string }>(`select gen_random_uuid() as id`);
+    const foodItems = parsed.items.filter((i): i is FoodSaid => i.kind === "food");
+    if (foodItems.length) {
+      const entries = await addEntries(
+        q,
+        userId,
+        date,
+        foodItems.map((i) => ({ meal: i.meal, said: i.text || i.name, name: i.name, qty: i.qty, unit: i.unit, raw: i.raw })),
+        foods,
+        stamp,
+        entryId,
+      );
+      await syncDayTotals(q, userId, date, stamp);
+      applied.push({ kind: "food", summary: foodSummary(entries), date, entryIds: entries.map((e) => e.id) });
+    }
+
     const status: VoiceStatus = leftover.length ? "pending" : "done";
     const rows = await q.query<EntryRow>(
-      `insert into voice_entries (user_id, date, said_at, source, text, items, leftover, status)
-       values ($1, $2::date, $3::timestamptz, $4, $5, $6::jsonb, $7, $8) returning ${ENTRY_COLS}`,
-      [userId, date, stamp, input.source, text, JSON.stringify(applied), leftover.join("\n"), status],
+      `insert into voice_entries (id, user_id, date, said_at, source, text, items, leftover, status)
+       values ($9::uuid, $1, $2::date, $3::timestamptz, $4, $5, $6::jsonb, $7, $8) returning ${ENTRY_COLS}`,
+      [userId, date, stamp, input.source, text, JSON.stringify(applied), leftover.join("\n"), status, entryId],
     );
     return toEntry(rows[0]);
   });
 
-  // A check-in or a past day's sets change the coach's inputs; today's sets feed tomorrow.
+  // A check-in, food (the day's totals are an input) or a past day's sets change the coach's inputs; today's sets feed tomorrow.
   if (result.items.some((i) => i.kind !== "sets") || date < localDate(at)) {
     await refreshCoach(db, userId, date === localDate(at) ? "checkin" : "edit", at);
   }
   return { entry: result, say: reply(result, problems), problems };
+}
+
+const MEAL_NAME = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack", "": "" } as const;
+
+/** "Lunch: 2 roti, dal, 150 g paneer · 512 kcal, 38 P (chicken biryani waits for an estimate)". */
+export function foodSummary(entries: FoodEntry[]): string {
+  const meals = [...new Set(entries.map((e) => e.meal).filter(Boolean))];
+  const meal = meals.length === 1 ? `${MEAL_NAME[meals[0]]}: ` : "";
+  const list = entries.map((e) => [amountText(e), e.name].filter(Boolean).join(" ")).join(", ");
+  const t = totalsOf(entries);
+  const pending = entries.filter((e) => e.status === "pending").map((e) => e.name);
+  const nums = t.priced ? ` · ${Math.round(t.kcal)} kcal, ${Math.round(t.protein)} P` : "";
+  const wait = pending.length ? ` (${pending.join(", ")} ${pending.length === 1 ? "waits" : "wait"} for an estimate)` : "";
+  return `${meal}${list}${nums}${wait}`;
 }
 
 function reply(entry: VoiceEntry, problems: string[]): string {
@@ -317,8 +358,12 @@ export async function undoVoiceEntry(db: Db, userId: string, id: string, at: Dat
     if (!entry) return { error: "That entry wasn't found." };
     if (entry.status === "undone") return { error: "Already undone." };
     let kept = 0;
+    const foodDays = new Set<string>();
     for (const item of [...entry.items].reverse()) {
-      if (item.kind === "sets") {
+      if (item.kind === "food") {
+        for (const d of await removeVoiceFood(q, userId, entry.id, stamp)) foodDays.add(d);
+        foodDays.add(item.date);
+      } else if (item.kind === "sets") {
         for (const s of item.sets) {
           const live = await q.query(`select 1 from set_logs where id = $1::uuid and superseded_at is null`, [s.setId]);
           if (live.length) await removeSet(q, userId, s.sessionId, s.slot, s.setIndex, stamp);
@@ -336,6 +381,7 @@ export async function undoVoiceEntry(db: Db, userId: string, id: string, at: Dat
         else kept++;
       }
     }
+    for (const d of foodDays) await syncDayTotals(q, userId, d, stamp);
     await q.query(`update voice_entries set status = 'undone', undone_at = $3::timestamptz where user_id = $1 and id = $2::uuid`, [userId, id, stamp]);
     return { error: null, kept, date: entry.date };
   });

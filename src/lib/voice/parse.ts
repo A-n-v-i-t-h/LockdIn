@@ -1,17 +1,20 @@
-// Reads what he says into log entries with plain code: weight, sleep, naps, waist
-// and sets. No model. Anything it can't read is returned as leftover, kept word for
-// word for the nightly routine (food, tasks, habits, the unexpected).
+// Reads what he says into log entries with plain code: weight, sleep, naps, waist,
+// sets and food. No model. Anything it can't read is returned as leftover, kept word
+// for word for the nightly routine (tasks, habits, the unexpected).
 //
 // Dictation on the iPhone writes numbers as digits ("22.5 kg for 9 reps"), but
 // spoken-out numbers are converted too, so typed and dictated text read the same.
 import { EXERCISES } from "@/lib/fitness/program";
+import { namesOf, STARTER_FOODS } from "@/lib/food/library";
+import { mealOf, namesKnownFood, readFoods, type FoodSaid, type Meal } from "./food";
 
 export type VoiceItem =
   | { kind: "weight"; kg: number; protocolOk: boolean; text: string }
   | { kind: "sleep"; minutes: number; bed: string | null; wake: string | null; text: string }
   | { kind: "nap"; minutes: number; text: string }
   | { kind: "waist"; cm: number; text: string }
-  | { kind: "sets"; exercise: string; weight: number | null; reps: number[]; text: string };
+  | { kind: "sets"; exercise: string; weight: number | null; reps: number[]; text: string }
+  | FoodSaid;
 
 export interface ParseResult {
   items: VoiceItem[];
@@ -278,31 +281,39 @@ const NAP_WORD = /\b(nap|naps|napped|napping|power nap|siesta)\b/;
 const WEIGHT_WORD = /\b(weigh|weighed|weighing|weight|bodyweight|body weight|scale|weigh in|weigh-in)\b/;
 const WAIST_WORD = /\b(waist|navel)\b/;
 
-function kindOf(piece: string, preferred: string[]): "sleep" | "nap" | "weight" | "waist" | "sets" | null {
+type Kind = "sleep" | "nap" | "weight" | "waist" | "sets" | "food";
+
+/** What a piece is about. `foods` are his food names (food keys), for food said without a meal word. */
+function kindOf(piece: string, preferred: string[], foods: string[]): Kind | null {
   if (NAP_WORD.test(piece)) return "nap";
   if (SLEEP_WORD.test(piece)) return "sleep";
   if (WAIST_WORD.test(piece)) return "waist";
+  if (mealOf(piece) !== null) return "food";
   const mention = findExercise(piece, preferred);
   if (mention) return "sets";
   if (WEIGHT_WORD.test(piece)) return "weight";
+  if (namesKnownFood(piece, foods)) return "food";
   return null;
 }
 
 // Where a new check-in measurement starts. Dictation often drops the comma between two
 // ("weight 62.55 kg sleep 8.5 hours"), and a piece reads as one kind only.
 const MEASURE_START =
-  /\b(?:weigh in|weigh-in|weighed|weighing|weigh|(?<!body |no )weight|scale|slept|sleep|asleep|went to bed|power nap|napped|naps|nap|waist)\b/g;
+  /\b(?:weigh in|weigh-in|weighed|weighing|weigh|(?<!body |no )weight|scale|slept|sleep|asleep|went to bed|power nap|napped|naps|nap|waist|(?<!after |before )(?:breakfast|lunch|dinner|snacks?))\b/g;
 
 /** Cut a piece where a different measurement starts after a number: "weight 62.5 sleep 8 hours". */
-function splitMeasures(part: string, preferred: string[]): string[] {
+function splitMeasures(part: string, preferred: string[], foods: string[]): string[] {
   if (findExercise(part, preferred)) return [part];
   const out: string[] = [];
   let start = 0;
   for (const m of part.matchAll(MEASURE_START)) {
     const head = part.slice(start, m.index).trim();
-    if (!/\d/.test(head)) continue;
-    const kind = kindOf(head, preferred);
-    if (kind === null || kind === kindOf(m[0], preferred)) continue;
+    if (!head || (!/\d/.test(head) && mealOf(m[0]) === null)) continue;
+    const kind = kindOf(head, preferred, foods);
+    // A meal word always starts a new piece: "breakfast 2 eggs lunch 3 roti".
+    if (kind === null || (kind === kindOf(m[0], preferred, foods) && mealOf(m[0]) === null)) continue;
+    // "… 1 plate for dinner": a meal word at the end names the meal, it starts nothing.
+    if (kind === "food" && !part.slice(m.index + m[0].length).trim()) continue;
     out.push(head);
     start = m.index;
   }
@@ -311,21 +322,27 @@ function splitMeasures(part: string, preferred: string[]): string[] {
 }
 
 /** Split on sentence ends, "then", and on ", " / " and " between two pieces that each name something. */
-function pieces(text: string, preferred: string[]): { text: string; kind: ReturnType<typeof kindOf> }[] {
+function pieces(text: string, preferred: string[], foods: string[]): { text: string; kind: Kind | null }[] {
   const sentences = text
     .split(/(?<!\d)\.(?!\d)|\.(?=\s|$)|[;!?\n]+|\b(?:and then|then|also|after that|next)\b/)
     .map((s) => s?.trim())
     .filter(Boolean) as string[];
-  const out: { text: string; kind: ReturnType<typeof kindOf> }[] = [];
+  const out: { text: string; kind: Kind | null }[] = [];
   for (const sentence of sentences) {
     const parts = sentence
       .split(/,|\band\b|\bplus\b(?!\s*\d)/)
       .map((p) => p.trim())
       .filter(Boolean)
-      .flatMap((p) => splitMeasures(p, preferred));
-    let group: { text: string; kind: ReturnType<typeof kindOf> } | null = null;
+      .flatMap((p) => splitMeasures(p, preferred, foods));
+    let group: { text: string; kind: Kind | null } | null = null;
     for (const part of parts) {
-      const kind = kindOf(part, preferred);
+      const kind = kindOf(part, preferred, foods);
+      // After food, each part is another food: "lunch 2 roti, dal and 150 g paneer".
+      if (group?.kind === "food" && (kind === null || kind === "food")) {
+        out.push(group);
+        group = { text: part, kind: "food" };
+        continue;
+      }
       if (group && (kind === null || (kind === group.kind && kind !== "sets"))) {
         // Numbers or words that belong to the piece before ("for 8, 8, 7").
         if (kind === null && group.kind !== null && !/\d/.test(part) && group.kind !== "sleep") {
@@ -498,12 +515,23 @@ function readSets(s: string, preferred: string[]): VoiceItem | null {
  * Parse one thing he said. `preferred` lists today's card exercises first, so a
  * generic name ("lateral raise") resolves to the one he is doing today.
  */
-export function parseVoice(raw: string, preferred: string[] = []): ParseResult {
+const STARTER_NAMES = STARTER_FOODS.flatMap(namesOf);
+
+export function parseVoice(raw: string, preferred: string[] = [], foodNames: string[] = STARTER_NAMES): ParseResult {
   const text = normalise(raw);
   const items: VoiceItem[] = [];
   const leftover: string[] = [];
-  for (const p of pieces(text, preferred)) {
+  // The meal said last carries on to the foods after it.
+  let meal: Meal = "";
+  for (const p of pieces(text, preferred, foodNames)) {
     let item: VoiceItem | null = null;
+    if (p.kind === "food") {
+      meal = mealOf(p.text) || meal;
+      const foods = readFoods(p.text, meal, foodNames);
+      if (foods.length) items.push(...foods);
+      else if (!/^(?:i )?(?:had|ate|have)?\s*(?:for )?(?:breakfast|lunch|dinner|snacks?)?$/.test(p.text)) leftover.push(p.text);
+      continue;
+    }
     if (p.kind === "weight") item = readWeight(p.text);
     else if (p.kind === "sleep") item = readSleep(p.text);
     else if (p.kind === "nap") item = readNap(p.text);

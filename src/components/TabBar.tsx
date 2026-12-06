@@ -6,7 +6,7 @@ import { Icon, type IconName } from "./Icon";
 import { LinkPending } from "./LinkPending";
 
 const TABS: { href: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
-  { href: "/", label: "Home", icon: "home", match: (p) => p === "/" || p.startsWith("/checkin") || p.startsWith("/tonight") },
+  { href: "/", label: "Home", icon: "home", match: (p) => p === "/" || p.startsWith("/checkin") || p.startsWith("/tonight") || p.startsWith("/food") },
   { href: "/train", label: "Train", icon: "train", match: (p) => p.startsWith("/train") || p.startsWith("/coach") },
   { href: "/plan", label: "Plan", icon: "plan", match: (p) => p.startsWith("/plan") },
   { href: "/calendar", label: "Calendar", icon: "cal", match: (p) => p.startsWith("/calendar") },

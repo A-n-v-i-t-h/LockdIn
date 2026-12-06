@@ -32,8 +32,8 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       </div>
       <VoiceBox />
       <p className="sm t3">
-        Weight, sleep, naps, waist and sets are logged as soon as you say them. Food, tasks, habits and anything else are kept word for word
-        and handled at 04:30. Siri works too: <Link href="/settings#voice" className="link">set up the Shortcut</Link>.
+        Weight, sleep, naps, waist, sets and food are logged as soon as you say them; a food not in{" "}
+        <Link href="/food/list" className="link">your list</Link> is estimated at 04:30. Tasks, habits and anything else are kept word for word. Siri works too: <Link href="/settings#voice" className="link">set up the Shortcut</Link>.
       </p>
       {note ? (
         <p className="why" role="status">

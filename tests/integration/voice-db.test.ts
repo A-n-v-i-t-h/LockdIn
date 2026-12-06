@@ -77,9 +77,9 @@ describe("voice logging", () => {
   });
 
   it("keeps what it can't read for the night, word for word", async () => {
-    const r = await logVoice(db, user.id, { text: "Bench is not today. Ate 150 g chicken and 200 g rice", source: "app", at: at(DAY, "21:00") });
+    const r = await logVoice(db, user.id, { text: "Bench is not today. Call the plumber", source: "app", at: at(DAY, "21:00") });
     expect(r.entry.status).toBe("pending");
-    expect(r.entry.leftover).toContain("150 g chicken, 200 g rice");
+    expect(r.entry.leftover).toBe("bench is not today\ncall the plumber");
     expect(r.say).toContain("saved for tonight");
   });
 

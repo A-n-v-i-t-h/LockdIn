@@ -122,19 +122,69 @@ describe("sets", () => {
 });
 
 describe("leftover", () => {
-  it("keeps food and tasks word for word for the night", () => {
-    expect(parseVoice("ate 2 rotis and 150 grams of dal and a bowl of rice", PUSH)).toEqual({
-      items: [],
-      leftover: ["ate 2 rotis, 150 grams of dal, a bowl of rice"],
-    });
+  it("keeps tasks word for word for the night", () => {
     expect(parseVoice("add a task to call mom tomorrow").leftover).toEqual(["add a task to call mom tomorrow"]);
+    // A food name with no amount and no meal word isn't taken as food.
+    expect(parseVoice("buy eggs")).toEqual({ items: [], leftover: ["buy eggs"] });
   });
 
   it("splits a mixed entry into what it read and what it didn't", () => {
-    expect(parseVoice("Slept 5 hours, napped 90 minutes. 150 g chicken breast and 200 g rice.", PUSH)).toMatchObject({
-      items: [{ kind: "sleep" }, { kind: "nap" }],
-      leftover: ["150 g chicken breast, 200 g rice"],
+    expect(parseVoice("Slept 5 hours, napped 90 minutes. 150 g chicken breast and 200 g rice. Call the plumber", PUSH)).toMatchObject({
+      items: [{ kind: "sleep" }, { kind: "nap" }, { kind: "food", name: "chicken breast" }, { kind: "food", name: "rice" }],
+      leftover: ["call the plumber"],
     });
+  });
+});
+
+const food = (text: string) => parseVoice(text, PUSH).items.map((i) => (i.kind === "food" ? { meal: i.meal, name: i.name, qty: i.qty, unit: i.unit, raw: i.raw } : i.kind));
+
+describe("food", () => {
+  it("reads a meal: amounts before or after the name, with or without commas", () => {
+    const lunch = [
+      { meal: "lunch", name: "roti", qty: 2, unit: null, raw: false },
+      { meal: "lunch", name: "dal", qty: null, unit: null, raw: false },
+      { meal: "lunch", name: "paneer", qty: 150, unit: "g", raw: false },
+    ];
+    expect(food("Lunch 2 roti, dal and 150 g paneer")).toEqual(lunch);
+    expect(food("lunch 2 roti dal 150 grams paneer")).toEqual(lunch);
+    expect(food("for lunch I had 2 roti, dal, paneer 150 g")).toEqual(lunch);
+  });
+
+  it("reads household amounts: a, half, katori, glass, scoop, kg", () => {
+    expect(food("Breakfast 3 eggs and a glass of milk")).toEqual([
+      { meal: "breakfast", name: "eggs", qty: 3, unit: null, raw: false },
+      { meal: "breakfast", name: "milk", qty: 1, unit: "glass", raw: false },
+    ]);
+    expect(food("dinner half katori rice with dal")).toEqual([
+      { meal: "dinner", name: "rice", qty: 0.5, unit: "katori", raw: false },
+      { meal: "dinner", name: "dal", qty: null, unit: null, raw: false },
+    ]);
+    expect(food("snack 1 scoop whey")).toEqual([{ meal: "snack", name: "whey", qty: 1, unit: "scoop", raw: false }]);
+    expect(food("rice 80 g raw")).toEqual([{ meal: "", name: "rice", qty: 80, unit: "g", raw: true }]);
+    expect(food("ate 0.25 kg chicken")).toEqual([{ meal: "", name: "chicken", qty: 250, unit: "g", raw: false }]);
+  });
+
+  it("keeps a dish whole and names its meal even when said last", () => {
+    expect(food("egg fried rice 1 plate for dinner")).toEqual([{ meal: "dinner", name: "egg fried rice", qty: 1, unit: "plate", raw: false }]);
+    expect(food("lunch was paneer butter masala and 3 rotis")).toEqual([
+      { meal: "lunch", name: "paneer butter masala", qty: null, unit: null, raw: false },
+      { meal: "lunch", name: "rotis", qty: 3, unit: null, raw: false },
+    ]);
+    // Two known foods side by side are two foods.
+    expect(food("lunch dal rice")).toMatchObject([{ name: "dal" }, { name: "rice" }]);
+  });
+
+  it("starts a new meal at each meal word, and sits beside the check-in", () => {
+    expect(food("Weight 62.4 and slept 8 hours breakfast 2 eggs and a banana lunch 3 roti")).toEqual([
+      "weight",
+      "sleep",
+      { meal: "breakfast", name: "eggs", qty: 2, unit: null, raw: false },
+      { meal: "breakfast", name: "banana", qty: 1, unit: null, raw: false },
+      { meal: "lunch", name: "roti", qty: 3, unit: null, raw: false },
+    ]);
+    // "after breakfast" is about the weigh-in, not food.
+    expect(food("weight 62.3 after breakfast")).toEqual(["weight"]);
+    expect(food("Bench 60 for 8, 8, 7")).toEqual(["sets"]);
   });
 });
 
