@@ -1,9 +1,11 @@
 # LockdIn
 
 A personal dashboard for one athlete: **fitness, goals, tasks, habits, calendar and
-journal**, mobile-first, in the Stencil look. Only fitness has a coach, and every
-number the coach sets comes from fixed, versioned rules ([rules/RULES.md](rules/RULES.md)),
-never from model judgement.
+journal**, mobile-first, in the Stencil look. Only fitness has a coach, and it has two
+layers: fixed, versioned rules ([rules/RULES.md](rules/RULES.md)) set the plan every morning,
+and a daily **Claude agent** can adjust it inside hard limits. Bigger changes wait for approval.
+
+Live at [lockinai.vercel.app](https://lockinai.vercel.app) (sign-in only; there is no public sign-up).
 
 The plan it coaches is **Training01** from `D:\Dev\Gym\docs` (the program of record,
 closed 17 Sep 2026). The dashboard requirements are `D:\Dev\Gym\docs\06-dashboard.md`.
@@ -21,6 +23,28 @@ closed 17 Sep 2026). The dashboard requirements are `D:\Dev\Gym\docs\06-dashboar
 - **Journal:** entries with tags, search and filters.
 - **Settings:** gym equipment (bar, plates, dumbbell and cable steps, with "checked at the gym" flags), the weeks 3–4 rest day, password, sign out everywhere, a full data export.
 - Installable as an app (manifest, icons, service worker that never caches personal data).
+
+## The AI coach
+
+Once a day a Claude agent (a scheduled Claude Code routine) reads the training log and replies
+with a note and, if needed, changes. It never writes to the database itself: it can only call two
+token-protected endpoints, and the server decides what happens to each change.
+
+1. **Read:** `GET /api/ai/context` returns today's rule-based plan, 8 weeks of logs, the agent's
+   own notebook from earlier runs, and past proposals with the decisions made on them.
+2. **Validate:** `POST /api/ai/act` checks the reply against a Zod schema. Malformed replies are refused.
+3. **Decide:** `classifyChange()` sorts each change into apply, review or reject.
+
+| Change | Applied at once | Needs approval | Rejected |
+|---|---|---|---|
+| Load | Up one loadable step, or down 15% at most | Anything bigger, or a lift with no working weight yet | Unknown lift |
+| Daily targets | Within 250 kcal of the target a week ago | A bigger move, or protein under 120 g | Outside 1,500 to 5,000 kcal, or macros that don't add up |
+| Reps, or moving a session within its week | Yes, if valid | | Unknown lift, or a day that can't change |
+| Skip a session | Never | Always | |
+
+At most 8 changes are accepted per run. Every change is a new row marked `author = 'ai'`, so it shows
+on the Coach page, can be undone, and is included when past days are replayed. The code is in
+[`src/lib/ai`](src/lib/ai).
 
 ## Run it on this PC
 
@@ -45,8 +69,8 @@ npm run demo         # http://localhost:3100, demo@lockdin.test / stencil-plate-
 ## Tests
 
 ```bash
-npm test             # 180 unit and database tests (Vitest + in-memory Postgres)
-npm run test:e2e     # 33 browser tests (Playwright, uses the installed Chrome), needs `npm run build`
+npm test             # 238 unit and database tests (Vitest + in-memory Postgres)
+npm run test:e2e     # 39 browser tests (Playwright, uses the installed Chrome), needs `npm run build`
 npm run check        # types, lint, unit, build, browser
 ```
 
@@ -74,7 +98,9 @@ src/lib/modules/    tasks, habits, goals, calendar, journal
 src/lib/db/         drivers (PGlite / postgres.js), migrations, migrate
 src/lib/auth/       passwords, session tokens, accounts
 src/lib/demo/       season simulator and sample content (tests and demo only)
-rules/RULES.md      the coach's rules, v1
+src/lib/ai/         the Claude agent: its brief, limits, validation and proposals
+src/lib/voice/      logging by voice
+rules/RULES.md      the coach's rules, by version
 scripts/            migrate, create-user, run-agent, e2e/demo server, icons, screenshots
 tests/              unit, integration (database), e2e (browser)
 docs/design/        the Stencil spec and its reference page
